@@ -46,7 +46,7 @@ jobs:
       # wrapper without needing a real chromium.
       - name: Install Playwright CLI
         run: |
-          npm install -g @playwright/test@1.49.1
+          npm install -g --ignore-scripts @playwright/test@1.49.1
           playwright --version
 
       - name: Install supported .NET SDKs
