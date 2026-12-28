@@ -10,7 +10,15 @@ public sealed class PlaywrightTestSettings : PlaywrightSettingsBase
     /// <summary>Path to playwright config. Maps to <c>--config</c> / <c>-c</c>.</summary>
     public string? Config { get; set; }
 
-    /// <summary>Browser engines. Repeated as <c>--browser &lt;name&gt;</c>. Values: <c>chromium</c>, <c>firefox</c>, <c>webkit</c>, <c>all</c>.</summary>
+    /// <summary>
+    /// Browser engine to run in. Maps to <c>--browser &lt;name&gt;</c>. Values: <c>chromium</c>, <c>firefox</c>, <c>webkit</c>, <c>all</c>.
+    /// </summary>
+    /// <remarks>
+    /// Playwright takes one value here and keeps only the last of a repeated flag. All three engines together are
+    /// emitted as <c>all</c>; two different engines have no command-line form, so building the plan throws. Define
+    /// projects in playwright.config and use <see cref="Projects"/> for that. Playwright refuses <c>--browser</c>
+    /// when the config file defines projects.
+    /// </remarks>
     public List<string> Browsers { get; } = [];
 
     /// <summary>Project names from playwright.config. Repeated as <c>--project &lt;name&gt;</c>.</summary>
@@ -55,7 +63,7 @@ public sealed class PlaywrightTestSettings : PlaywrightSettingsBase
     /// <summary>Shard spec like <c>1/3</c>. Maps to <c>--shard</c>.</summary>
     public string? Shard { get; set; }
 
-    /// <summary>Reporters. Repeated as <c>--reporter &lt;name&gt;</c>. Values: <c>line</c>, <c>list</c>, <c>dot</c>, <c>html</c>, <c>junit</c>, <c>github</c>, <c>json</c>, …</summary>
+    /// <summary>Reporters. Emitted as one comma-separated <c>--reporter &lt;a,b&gt;</c>, because Playwright keeps only the last of a repeated flag. Values: <c>line</c>, <c>list</c>, <c>dot</c>, <c>html</c>, <c>junit</c>, <c>github</c>, <c>json</c>, …</summary>
     public List<string> Reporters { get; } = [];
 
     /// <summary>Output dir for traces/screenshots/videos. Maps to <c>--output</c>.</summary>
@@ -136,7 +144,7 @@ public sealed class PlaywrightTestSettings : PlaywrightSettingsBase
     {
         yield return "test";
         if (!string.IsNullOrEmpty(Config)) { yield return "--config"; yield return Config!; }
-        foreach (var b in Browsers) { yield return "--browser"; yield return b; }
+        if (Browsers.Count > 0) { yield return "--browser"; yield return SingleBrowserValue(); }
         foreach (var p in Projects) { yield return "--project"; yield return p; }
         if (!string.IsNullOrEmpty(Grep)) { yield return "--grep"; yield return Grep!; }
         if (!string.IsNullOrEmpty(GrepInvert)) { yield return "--grep-invert"; yield return GrepInvert!; }
@@ -151,7 +159,7 @@ public sealed class PlaywrightTestSettings : PlaywrightSettingsBase
         if (!string.IsNullOrEmpty(Workers)) { yield return "--workers"; yield return Workers!; }
         if (RepeatEach is { } re) { yield return "--repeat-each"; yield return re.ToString(); }
         if (!string.IsNullOrEmpty(Shard)) { yield return "--shard"; yield return Shard!; }
-        foreach (var rep in Reporters) { yield return "--reporter"; yield return rep; }
+        if (Reporters.Count > 0) { yield return "--reporter"; yield return string.Join(",", Reporters); }
         if (!string.IsNullOrEmpty(Output)) { yield return "--output"; yield return Output!; }
         if (!string.IsNullOrEmpty(Trace)) { yield return "--trace"; yield return Trace!; }
         if (Quiet) yield return "--quiet";
@@ -173,5 +181,16 @@ public sealed class PlaywrightTestSettings : PlaywrightSettingsBase
         if (UiPort is { } up) { yield return "--ui-port"; yield return up.ToString(); }
         if (IgnoreSnapshots) yield return "--ignore-snapshots";
         foreach (var f in FileFilters) yield return f;
+    }
+
+    /// <summary>The one value <c>--browser</c> takes for <see cref="Browsers"/>.</summary>
+    private string SingleBrowserValue()
+    {
+        var distinct = new HashSet<string>(Browsers, StringComparer.OrdinalIgnoreCase);
+        if (distinct.Count == 1) return Browsers[0];
+        if (distinct.SetEquals(["chromium", "firefox", "webkit"])) return "all";
+        throw new InvalidOperationException(
+            $"playwright test: --browser takes one value, but {string.Join(", ", Browsers)} were added, and Playwright would run only the last. "
+            + "Use AddBrowser(\"all\") for chromium, firefox and webkit, or define projects in playwright.config and select them with AddProject.");
     }
 }

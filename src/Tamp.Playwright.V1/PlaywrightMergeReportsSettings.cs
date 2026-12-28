@@ -9,7 +9,7 @@ public sealed class PlaywrightMergeReportsSettings : PlaywrightSettingsBase
     /// <summary>Folder containing the per-shard blob reports.</summary>
     public string? ReportFolder { get; set; }
 
-    /// <summary>Reporter to use for the merged output. Repeated as <c>--reporter &lt;name&gt;</c>.</summary>
+    /// <summary>Reporters for the merged output. Emitted as one comma-separated <c>--reporter &lt;a,b&gt;</c>, because Playwright keeps only the last of a repeated flag.</summary>
     public List<string> Reporters { get; } = [];
 
     /// <summary>Config path. Maps to <c>--config</c>.</summary>
@@ -23,7 +23,7 @@ public sealed class PlaywrightMergeReportsSettings : PlaywrightSettingsBase
     {
         yield return "merge-reports";
         if (!string.IsNullOrEmpty(Config)) { yield return "--config"; yield return Config!; }
-        foreach (var r in Reporters) { yield return "--reporter"; yield return r; }
+        if (Reporters.Count > 0) { yield return "--reporter"; yield return string.Join(",", Reporters); }
         if (!string.IsNullOrEmpty(ReportFolder)) yield return ReportFolder!;
     }
 }

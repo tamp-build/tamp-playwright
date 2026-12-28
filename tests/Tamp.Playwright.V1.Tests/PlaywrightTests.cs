@@ -75,7 +75,6 @@ public sealed class PlaywrightTests
         var plan = Playwright.Test(FakeTool(), s => s
             .SetConfig("playwright.config.ts")
             .AddBrowser("chromium")
-            .AddBrowser("firefox")
             .AddProject("smoke")
             .AddProject("e2e")
             .SetGrep("auth.*login")
@@ -97,44 +96,71 @@ public sealed class PlaywrightTests
             .SetQuiet()
             .SetPassWithNoTests()
             .SetIgnoreSnapshots());
-        var args = plan.Arguments;
 
-        Assert.Contains("--config", args); Assert.Contains("playwright.config.ts", args);
+        Assert.Equal(
+            [
+                "test",
+                "--config", "playwright.config.ts",
+                "--browser", "chromium",
+                "--project", "smoke",
+                "--project", "e2e",
+                "--grep", "auth.*login",
+                "--grep-invert", ".*flaky.*",
+                "--headed",
+                "--forbid-only",
+                "--fully-parallel",
+                "--global-timeout", "900000",
+                "--timeout", "30000",
+                "--max-failures", "5",
+                "--retries", "2",
+                "--workers", "4",
+                "--repeat-each", "3",
+                "--shard", "2/4",
+                "--reporter", "list,junit",
+                "--output", "test-results",
+                "--trace", "on-first-retry",
+                "--quiet",
+                "--pass-with-no-tests",
+                "--ignore-snapshots",
+            ],
+            plan.Arguments);
+    }
 
-        // browsers + projects emit as repeated flag pairs in declared order
-        var b1 = IndexOf(args, "--browser");
-        var b2 = IndexOf(args, "--browser", b1 + 1);
-        Assert.Equal("chromium", args[b1 + 1]);
-        Assert.Equal("firefox", args[b2 + 1]);
+    // Playwright keeps only the last of a repeated --reporter (#20).
+    [Fact]
+    public void Test_Several_Reporters_Are_One_Comma_Separated_Value()
+    {
+        var plan = Playwright.Test(FakeTool(), s => s.AddReporter("blob").AddReporter("junit"));
+        Assert.Equal(["test", "--reporter", "blob,junit"], plan.Arguments);
+    }
 
-        var p1 = IndexOf(args, "--project");
-        var p2 = IndexOf(args, "--project", p1 + 1);
-        Assert.Equal("smoke", args[p1 + 1]);
-        Assert.Equal("e2e", args[p2 + 1]);
+    [Fact]
+    public void Test_One_Reporter_Is_Emitted_As_Is()
+    {
+        var plan = Playwright.Test(FakeTool(), s => s.AddReporter("./my-reporter.ts"));
+        Assert.Equal(["test", "--reporter", "./my-reporter.ts"], plan.Arguments);
+    }
 
-        Assert.Contains("--grep", args); Assert.Contains("auth.*login", args);
-        Assert.Contains("--grep-invert", args); Assert.Contains(".*flaky.*", args);
-        Assert.Contains("--headed", args);
-        Assert.Contains("--forbid-only", args);
-        Assert.Contains("--fully-parallel", args);
-        Assert.Contains("--global-timeout", args); Assert.Contains("900000", args);
-        Assert.Contains("--timeout", args); Assert.Contains("30000", args);
-        Assert.Contains("--max-failures", args); Assert.Contains("5", args);
-        Assert.Contains("--retries", args); Assert.Contains("2", args);
-        Assert.Contains("--workers", args); Assert.Contains("4", args);
-        Assert.Contains("--repeat-each", args); Assert.Contains("3", args);
-        Assert.Contains("--shard", args); Assert.Contains("2/4", args);
+    // --browser takes exactly one value, and a repeated one overwrites the earlier (#22).
+    [Theory]
+    [InlineData("firefox", "firefox")]
+    [InlineData("all", "all")]
+    [InlineData("chromium", "chromium", "chromium")]
+    [InlineData("all", "webkit", "chromium", "firefox")]
+    public void Test_Browsers_Become_One_Value(string expected, params string[] browsers)
+    {
+        var settings = new PlaywrightTestSettings();
+        foreach (var b in browsers) settings.AddBrowser(b);
+        Assert.Equal(["test", "--browser", expected], Playwright.Test(FakeTool(), settings).Arguments);
+    }
 
-        var r1 = IndexOf(args, "--reporter");
-        var r2 = IndexOf(args, "--reporter", r1 + 1);
-        Assert.Equal("list", args[r1 + 1]);
-        Assert.Equal("junit", args[r2 + 1]);
-
-        Assert.Contains("--output", args); Assert.Contains("test-results", args);
-        Assert.Contains("--trace", args); Assert.Contains("on-first-retry", args);
-        Assert.Contains("--quiet", args);
-        Assert.Contains("--pass-with-no-tests", args);
-        Assert.Contains("--ignore-snapshots", args);
+    [Fact]
+    public void Test_Two_Different_Browsers_Throw_Instead_Of_Running_Only_The_Last()
+    {
+        var settings = new PlaywrightTestSettings().AddBrowser("chromium").AddBrowser("firefox");
+        var ex = Assert.Throws<InvalidOperationException>(() => Playwright.Test(FakeTool(), settings));
+        Assert.Contains("chromium, firefox", ex.Message);
+        Assert.Contains("AddProject", ex.Message);
     }
 
     [Fact]
@@ -326,14 +352,16 @@ public sealed class PlaywrightTests
             .AddReporter("html")
             .AddReporter("junit")
             .SetReportFolder("blob-reports"));
-        var args = plan.Arguments;
-        Assert.Equal("merge-reports", args[0]);
-        Assert.Contains("--config", args);
-        var r1 = IndexOf(args, "--reporter");
-        var r2 = IndexOf(args, "--reporter", r1 + 1);
-        Assert.Equal("html", args[r1 + 1]);
-        Assert.Equal("junit", args[r2 + 1]);
-        Assert.Equal("blob-reports", args[^1]);
+        Assert.Equal(
+            ["merge-reports", "--config", "playwright.config.ts", "--reporter", "html,junit", "blob-reports"],
+            plan.Arguments);
+    }
+
+    [Fact]
+    public void MergeReports_Without_Reporters_Emits_No_Reporter_Flag()
+    {
+        var plan = Playwright.MergeReports(FakeTool(), s => s.SetReportFolder("blob-reports"));
+        Assert.Equal(["merge-reports", "blob-reports"], plan.Arguments);
     }
 
     [Fact]
@@ -389,20 +417,15 @@ public sealed class PlaywrightTests
     }
 
     [Fact]
-    public void Test_Many_Browsers_Preserve_Order_Under_Random_Names()
+    public void Test_Many_Reporters_Preserve_Order_Under_Random_Names()
     {
-        // Repeat-flag ordering is observable to test consumers (browser
-        // priority for shared-resource contention etc.), so verify.
         var faker = new Faker();
         var names = Enumerable.Range(0, 5).Select(_ => faker.Random.AlphaNumeric(6)).ToArray();
         var plan = Playwright.Test(FakeTool(), s =>
         {
-            foreach (var n in names) s.AddBrowser(n);
+            foreach (var n in names) s.AddReporter(n);
         });
-        var observed = new List<string>();
-        for (var i = 0; i < plan.Arguments.Count - 1; i++)
-            if (plan.Arguments[i] == "--browser") observed.Add(plan.Arguments[i + 1]);
-        Assert.Equal(names, observed);
+        Assert.Equal(["test", "--reporter", string.Join(",", names)], plan.Arguments);
     }
 
     [Fact]
