@@ -29,6 +29,7 @@ public sealed class ObjectInitTests
             .SetConfig("playwright.config.ts")
             .AddBrowser("chromium")
             .AddBrowser("firefox")
+            .AddBrowser("webkit")
             .AddProject("smoke")
             .SetGrep("auth.*")
             .SetHeaded()
@@ -44,7 +45,7 @@ public sealed class ObjectInitTests
         var objectInit = Playwright.Test(t, new PlaywrightTestSettings
         {
             Config = "playwright.config.ts",
-            Browsers = { "chromium", "firefox" },
+            Browsers = { "chromium", "firefox", "webkit" },
             Projects = { "smoke" },
             Grep = "auth.*",
             Headed = true,
@@ -135,13 +136,7 @@ public sealed class ObjectInitTests
             ReportFolder = "blob-reports",
         }).Arguments;
 
-        Assert.Equal("merge-reports", args[0]);
-        Assert.Contains("--config", args);
-        var r1 = IndexOf(args, "--reporter");
-        var r2 = IndexOf(args, "--reporter", r1 + 1);
-        Assert.Equal("html", args[r1 + 1]);
-        Assert.Equal("junit", args[r2 + 1]);
-        Assert.Equal("blob-reports", args[^1]);
+        Assert.Equal(["merge-reports", "--config", "playwright.config.ts", "--reporter", "html,junit", "blob-reports"], args);
     }
 
     [Fact]

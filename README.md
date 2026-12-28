@@ -8,6 +8,10 @@ Playwright CLI wrapper for [Tamp](https://github.com/tamp-build/tamp).
 
 Requires `Tamp.Core ≥ 1.0.3`.
 
+Checked against Playwright 1.37.0, 1.49.1 and 1.66.1. Some verbs and flags need a newer Playwright than
+1.37.0, which has no `ClearCache`, no `--only-changed` and no `--no-shell` / `--only-shell`. `MergeReports`
+does not exist in Playwright 1.12.
+
 ## Why a separate repo
 
 Playwright ships fast — new minor every 4–6 weeks. The satellite-repo
@@ -37,6 +41,16 @@ pattern lets the wrapper track Playwright independently of `tamp` core.
 | `ClearCache` | Wipe browser/asset cache. |
 | `Open` | Inspector against URL. |
 | `Raw` | Escape hatch. |
+
+### Several reporters, several browsers
+
+`AddReporter` can be called more than once, on `Test` and on `MergeReports`. The names go out as one
+comma-separated value (`--reporter blob,junit`), which is the form
+[Playwright documents](https://playwright.dev/docs/test-cli); it keeps only the last of a repeated flag.
+
+`--browser` takes one value: `chromium`, `firefox`, `webkit` or `all`. `AddBrowser` for all three is sent as
+`all`. Two different browsers cannot be expressed on the command line, so that throws; define projects in
+`playwright.config` and select them with `AddProject`.
 
 ## Quick example — sharded CI run
 

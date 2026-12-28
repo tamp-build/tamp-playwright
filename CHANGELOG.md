@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28 - every reporter runs, not only the last
+
+### Fixed
+
+- **Only the last `AddReporter` took effect** (#20). `Test` and `MergeReports` emitted one `--reporter` per name, and Playwright keeps only the last of a repeated flag, without a warning. They now emit one comma-separated value: `--reporter blob,junit`.
+
+  You were affected if you added more than one reporter to either verb. The README's own sharded example was: `blob` + `junit` wrote no blob report, so there was nothing to merge, and `html` + `junit` wrote no HTML report. After upgrading, output that was missing appears; nothing needs to change in your build script. If you had worked around it with `AddReporter("blob,junit")`, that still works.
+
+- **Only the last `AddBrowser` on `Test` took effect** (#22). Same cause: `AddBrowser("chromium").AddBrowser("firefox")` ran the suite in Firefox only and reported success. `--browser` has no list form, so chromium + firefox + webkit is now emitted as `--browser all`, and any other mix of different browsers throws `InvalidOperationException` when the plan is built.
+
+  If you get that exception after upgrading, your build was testing only the last browser. Define projects in `playwright.config` and select them with `AddProject`, or use `AddBrowser("all")`. `Install` and `InstallDeps` take browsers as plain arguments and were not affected.
+
 ## [0.2.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed
